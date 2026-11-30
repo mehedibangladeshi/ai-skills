@@ -55,6 +55,7 @@ Then start a new Claude Code session. See [INSTALL.md](INSTALL.md) for uninstall
 |---|---|---|
 | [research-app-gaps](research/research-app-gaps/README.md) | You can't tell what users of an app category are missing. | Mines store reviews, Product Hunt and Reddit, then ranks gaps with a visible score. |
 | [research-competitor-analysis](research/research-competitor-analysis/README.md) | You don't know who you'd be up against. | Profiles competitors across the same dimensions and ends with a "how to win" playbook. |
+| [deepthink](research/deepthink/README.md) | You can't tell which option is right before you commit to it. | Compares 2-3 real options, checks time-sensitive facts against primary sources and labels each claim, then recommends with a confidence level. Writes a doc only if you ask. |
 
 ## Why these and not a prompt?
 
