@@ -26,6 +26,7 @@ Everything below is for you, the agent. Follow it step by step.
 | rn-version-upgrade | engineering | Upgrades React Native across JS, Android and iOS, one platform at a time. | say "upgrade React Native to 0.84" |
 | research-app-gaps | research | Mines app reviews and Reddit for unmet needs in an app niche. | `/research-app-gaps "<niche>"` |
 | research-competitor-analysis | research | Profiles the top competitors in a niche and suggests how to win. | `/research-competitor-analysis "<niche>"` |
+| deepthink | research | A thinking partner: compares options, fact-checks time-sensitive claims, recommends with a confidence level; writes a doc only on request. | `/deepthink` |
 | reflect | documentation | Updates CLAUDE.md, AGENTS.md, docs/ and README to match what changed. | `/reflect` |
 
 ## Steps
@@ -48,7 +49,7 @@ If you are not Claude Code, your agent may load skills from a different director
 
 ### 2. Choose skills
 
-Show the table above. Ask one multi-select question: which skills to install. Offer "all seven" as a shortcut.
+Show the table above. Ask one multi-select question: which skills to install. Offer "all eight" as a shortcut.
 
 ### 3. Choose the method
 
