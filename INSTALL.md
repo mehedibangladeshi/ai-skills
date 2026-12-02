@@ -33,19 +33,22 @@ Everything below is for you, the agent. Follow it step by step.
 
 ### 1. Pick the scope
 
-Ask the user where to install:
+Pick the directory your agent loads skills from:
 
-1. User-level, `~/.claude/skills` (default). Available in every project.
-2. Project-level, `.claude/skills` in the current project. Available only here.
+| Agent | User-level | Project-level |
+|---|---|---|
+| Claude Code (default) | `~/.claude/skills` | `.claude/skills` |
+| Pi | `~/.pi/agent/skills` (also reads `~/.agents/skills`) | `.pi/skills` or `.agents/skills` |
+| Codex CLI (reads `~/.agents/skills`), Cursor, Gemini CLI, other Agent Skills tools | `~/.agents/skills` | `.agents/skills` |
 
-Set `SKILLS_DIR` to the answer, then create it:
+Ask which agent and whether user-level or project-level. Set `SKILLS_DIR` to the answer, then create it:
 
 ```bash
-SKILLS_DIR="$HOME/.claude/skills"   # or: SKILLS_DIR="$PWD/.claude/skills"
+SKILLS_DIR="$HOME/.claude/skills"   # or ~/.pi/agent/skills, ~/.agents/skills, or a project-level path
 mkdir -p "$SKILLS_DIR"
 ```
 
-If you are not Claude Code, your agent may load skills from a different directory. Ask the user where their agent loads skills from and use that as `SKILLS_DIR`. If it does not support `SKILL.md` folders at all, tell the user and stop.
+The skills work from any of these locations; their scripts find each other relative to where they are installed. If the user's agent isn't listed, ask where it loads skills from. If it does not support `SKILL.md` folders at all, tell the user and stop.
 
 ### 2. Choose skills
 
