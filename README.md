@@ -4,7 +4,7 @@ You ask an agent for a feature and it writes a plan, skips the questions, burns 
 
 ## Install in 10 seconds
 
-Paste this into Claude Code or any coding agent:
+Paste this into Claude Code, Pi or any coding agent that supports `SKILL.md` skills:
 
 ```
 Fetch and follow https://raw.githubusercontent.com/mehedibangladeshi/ai-skills/main/INSTALL.md
@@ -28,7 +28,7 @@ git clone https://github.com/mehedibangladeshi/ai-skills.git
 mkdir -p ~/.claude/skills && ln -s "$(pwd)/ai-skills/<category>/<skill>" ~/.claude/skills/<skill>
 ```
 
-Then start a new Claude Code session. See [INSTALL.md](INSTALL.md) for uninstall steps.
+Replace `~/.claude/skills` with `~/.pi/agent/skills` for Pi, or `~/.agents/skills` for other agents (Pi reads this too). Then start a new session (in Pi, `/reload` works). See [INSTALL.md](INSTALL.md) for uninstall steps.
 
 </details>
 

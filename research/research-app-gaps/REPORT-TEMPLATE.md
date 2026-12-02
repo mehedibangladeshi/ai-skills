@@ -194,3 +194,4 @@ Use this structure:
 - Wrap every tap-in opportunity cell with `class="opportunity"` — this is the green-highlighted column.
 - Omit source groups that have no signals for a given app (don't render empty `.source-group` divs).
 - Do not add `<script>` tags. Interactivity comes only from native `<details>`/`<summary>` elements.
+- HTML-escape all fetched text (quotes, app names, subreddit names) before inserting it: & → &amp;, < → &lt;, > → &gt;, " → &quot;, ' → &#39;. Never insert fetched text as raw HTML or inside an attribute.

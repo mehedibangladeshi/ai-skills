@@ -19,7 +19,7 @@ Surface the top unmet user needs in an app niche by synthesising App Store revie
 Before doing anything else, parse the invocation:
 
 - **Niche** (required): the quoted string after `/research-app-gaps`. Convert to a slug for file naming: lowercase, spaces → hyphens, strip punctuation. Example: `"Note-Taking Apps"` → `note-taking-apps`.
-- **--apps** (optional): comma-separated app names in quotes. If present, skip discovery entirely and use exactly these apps. Confirm the list to the user before proceeding.
+- **--apps** (optional): comma-separated app names in quotes. If present, skip discovery entirely and use exactly these apps. Ask the user via AskUserQuestion to confirm the list (options: "Proceed", "Edit list") and STOP until they answer. Do not start Gap research before that.
 - **--market** (optional): a free-text market string (e.g. `--market "Japan"`, `--market global`). If present, skip the market question below and use this value verbatim.
 
 If `--apps` is absent, run the Discovery phase first.
@@ -41,7 +41,7 @@ Store the choice as `market`.
 - If the user picks **Other** and types a market:
   - If it's a recognizable market (country, region, or economic bloc — e.g. "Japan", "Brazil", "MENA", "Australia"), accept it.
   - If it's unclear or nonsensical, re-prompt **once** via AskUserQuestion offering your best-guess correction(s) if you can infer any (e.g. "Inida" → India, "Germny" → Germany, "Tokyo" → Japan) plus a **Global** fallback option. If it still can't be matched to a real market on this retry (or the user skips), default to **Global**.
-- If the user dismisses the prompt entirely, default to **Global**.
+- If the user dismisses the prompt entirely, default to **Global**. State the assumed market ("Assuming Global") in the Discovery announcement so the user can correct it.
 
 The Market question is asked even when `--apps` pins the list, because it still affects review locale and report framing.
 
@@ -60,4 +60,6 @@ After synthesis, always produce all three — never skip any:
 2. **Markdown report**: `[niche-slug]/[niche-slug]-[YYYY-MM-DD].md` in the current working directory.
 3. **HTML report**: `[niche-slug]/[niche-slug]-[YYYY-MM-DD].html` in the current working directory.
 
-Create the `[niche-slug]/` directory if it does not exist. Tell the user both file paths when done.
+Create the `[niche-slug]/` directory if it does not exist. If either file already exists, do not overwrite: ask the user (overwrite / new name with -2 suffix) before writing. Tell the user both file paths when done.
+
+Do not stage or commit the reports. If the user asks you to commit later, add no AI attribution (no Co-Authored-By, no Generated with Claude Code, no emoji trailers).

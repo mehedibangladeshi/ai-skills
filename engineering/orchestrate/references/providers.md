@@ -50,9 +50,17 @@ Light visual task: `... lane.py model codex light --visual)`.
 
 - Builders and verifiers use `-s workspace-write` to run checks; forbid edits in verifier briefs. Scouts, analysts and reviewers use `-s read-only`. For reviewers omit `--json`. Outside a git repo add `--skip-git-repo-check`.
 - Never `--dangerously-bypass-approvals-and-sandbox`, never `danger-full-access`.
-- The codex sandbox has no network: tasks needing network (installs, `gh`, fetches) require an eligible claude worker. Pause and report if the assigned role cannot run there.
+- `workspace-write` has no network by default. Only for a task whose Needs is `net` (`planning.md`), and only after `## Capability probe` reported `net: ok` for codex, add `-c sandbox_workspace_write.network_access=true` to that one call. Never make it the default. Otherwise a `net` task needs an eligible claude worker; pause and report if none can take the role.
+- Extra write roots: `--add-dir <dir>` (documented, unverified here). Never widen the sandbox mode.
+- MCP servers and skills may be absent or need login under `codex exec` (`~/.agents/skills` visibility unverified); `mcp`/`skill` tasks stay on the host provider. `codex exec` does read the repo's `AGENTS.md`.
 
-**Codex host, claude worker.** Background shell; `cd` into the repo first (no `--cwd`; extra dirs via `--add-dir`). `claude -p` needs network; without network access in a Codex sandbox, count claude as unavailable, drop it, and show `claude unavailable: no network in Codex sandbox` in the preview. Enable it by allowing network for the sandbox (`sandbox_workspace_write.network_access = true`) or approving the escalation. Builder example:
+**Codex host, claude worker.** Background shell; `cd` into the repo first (no `--cwd`; extra dirs via `--add-dir`). `claude -p` always needs network (it calls api.anthropic.com). If `## Capability probe` reports `net: fail` for claude, drop claude and show `claude unavailable: no network in Codex sandbox` plus the probe's `hint:` line in the preview.
+
+- Network is a Codex-host setting the user controls: launching the Codex session with `-c sandbox_workspace_write.network_access=true` enables it (verified). The same key in their config, a `-p <profile>` carrying it, a per-command network escalation, and permission-profile domain allowlists are optional user setups (unverified). Orchestrate never edits `~/.codex` or `~/.claude`: print the snippet, ask the user to apply it and restart, then re-run the probe.
+- `Not logged in · Please run /login` from `claude -p` inside Codex usually means no network, not missing auth: check network first.
+- Auth order: (1) the macOS keychain login, picked up automatically once network is on (verified); (2) fallback `CLAUDE_CODE_OAUTH_TOKEN` from `claude setup-token` in the environment (documented, unverified here); (3) `ANTHROPIC_API_KEY` with `--bare` (documented, untested; `--bare` also skips hooks, plugins and `CLAUDE.md`). Never set `CLAUDE_CONFIG_DIR`: it breaks keychain auth.
+
+Builder example:
 
 ```
 claude -p $(python3 -I <skill dir>/scripts/lane.py model claude standard) --output-format json --permission-mode acceptEdits --allowedTools "Read,Edit,Write,Glob,Grep,Bash" < <scratch>/<task>.brief > <scratch>/<task>.json
@@ -69,7 +77,15 @@ claude -p $(python3 -I <skill dir>/scripts/lane.py model claude standard) --outp
 - Light roles (scouts, analysts, verifiers, fast-lane builders) run on the host's provider natively. With `--single-provider` naming the other provider they run there via CLI; on an `other` host use any eligible CLI.
 - Tasks needing host-only tools (MCP, skills, AskUserQuestion) require an eligible host provider; otherwise pause and report.
 
-**Failures.** On either provider's rate-limit or auth error, drop it for the run and log why. For a security build or review, apply `## Security`. Otherwise rerun on another eligible provider at the same tier without counting a retry. If none can take the role, pause and report. Other failures follow `execution.md`'s ladder.
+**Failures.** On either provider's rate-limit or auth error, drop it for the run and log why. An unusable cross-provider network (probe `net: fail`, or claude's `Not logged in` inside Codex) drops that provider for the affected roles with the probe's `hint:` line as the reason, not as a generic auth error. For a security build or review, apply `## Security`. Otherwise rerun on another eligible provider at the same tier without counting a retry. If none can take the role, pause and report. Other failures follow `execution.md`'s ladder.
+
+## Capability probe
+
+Once per run (and on `resume`), before routing, run `lane.py probe <claude|codex>` for each provider that would run as a cross-provider CLI worker. It prints `net|write|skills|mcp: ok|fail|unknown` lines, plus a `hint:` line when claude's net fails. Record the lines in the plan Log.
+
+- `net: fail` → tasks with Needs `net` stay on the host provider. `write: fail` → no task that writes goes to that provider. `skills`/`mcp` never move `skill`/`mcp` tasks off the host provider.
+- `unknown` never blocks.
+- The probe only reports. Never switch sandbox mode to fix a `fail`; never use `danger-full-access` or any bypass flag. Fixing it is the user's setup (see `## Launching`).
 
 ## Flags
 
