@@ -24,6 +24,7 @@ self_test() {
   rec="$tmp/gh.argv"
   cat > "$tmp/bin/gh" <<STUB
 #!/usr/bin/env bash
+[ "\$1" = repo ] && exit 1  # like real gh with no GitHub remote
 echo "\$*" >> "$rec"
 echo https://github.com/o/r/pull/1
 STUB
@@ -97,10 +98,12 @@ main() {
 
   "$DIR/validate_pr.sh" "$tfile" "$bfile" || exit 1
 
-  local branch title push gh_args
+  local branch title push gh_args def
   branch="$(git rev-parse --abbrev-ref HEAD 2> /dev/null)" || { echo "error: not a git repository" >&2; exit 1; }
-  if [ "$branch" = "HEAD" ] || [ "$branch" = "$base" ]; then
-    echo "error: current branch '$branch' is the base branch '$base' (or detached); switch to a feature branch" >&2
+  def="$(git symbolic-ref --short refs/remotes/origin/HEAD 2> /dev/null)"; def="${def#origin/}"
+  [ -n "$def" ] || def="$(gh repo view --json defaultBranchRef -q .defaultBranchRef.name 2> /dev/null)"
+  if [ "$branch" = "HEAD" ] || [ "$branch" = "$base" ] || { [ -n "$def" ] && [ "$branch" = "$def" ]; }; then
+    echo "error: current branch '$branch' is the base branch '$base' or origin's default branch (or detached); switch to a feature branch" >&2
     exit 1
   fi
 
