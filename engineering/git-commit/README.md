@@ -27,7 +27,7 @@ Commit with this message? (yes / no / edit)
 fix(dhakapost_source): select the span matching the timestamp pattern, fixing wrong listing times
 
 Files: dhakapost/source.py
-Command: scripts/commit.sh $TMPDIR/commit_msg.txt --add dhakapost/source.py
+Command: scripts/commit.sh /tmp/commit_msg.Xa91bQ --add dhakapost/source.py
 ```
 
 You see the message, the exact files and the exact command before anything runs.

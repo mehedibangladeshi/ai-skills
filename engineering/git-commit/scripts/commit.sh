@@ -37,9 +37,12 @@ do_commit() {
         if [ "$abs" = "$top" ]; then
           echo "error: refusing to add repo root: $p" >&2; return 1
         fi
+        if [ -n "$(GIT_LITERAL_PATHSPECS=1 git -C "$top" ls-files --others --exclude-standard -- "$abs")" ]; then
+          echo "error: directory has untracked files; list them explicitly: $p" >&2; return 1
+        fi
       fi
     done
-    [ "$#" -gt 0 ] && { git -C "$top" add -- "$@" || return 1; }
+    [ "$#" -gt 0 ] && { GIT_LITERAL_PATHSPECS=1 git -C "$top" add -- "$@" || return 1; }
   fi
 
   if git diff --cached --quiet && [ ! -e "$(git rev-parse --git-path MERGE_HEAD)" ]; then
@@ -52,9 +55,13 @@ do_commit() {
 }
 
 do_push() {
-  if git rev-parse --abbrev-ref '@{u}' >/dev/null 2>&1; then
-    echo "+ git push"
-    git push
+  local up br
+  up=$(git rev-parse --abbrev-ref '@{u}' 2>/dev/null) || up=""
+  br=$(git symbolic-ref --short -q HEAD)
+  # bare push only when upstream has the same branch name (else it may land on e.g. origin/main)
+  if [ -n "$up" ] && [ "${up#*/}" = "$br" ]; then
+    echo "+ git push ${up%%/*} HEAD:${up#*/}"
+    git push "${up%%/*}" "HEAD:${up#*/}"
   else
     echo "+ git push -u origin HEAD"
     git push -u origin HEAD
@@ -95,6 +102,12 @@ self_test() {
   "$me" "$tmp/m1" --add . >/dev/null 2>&1; t "--add . refused" 1 $?
   "$me" "$tmp/m1" --add "$tmp" >/dev/null 2>&1; t "--add toplevel refused" 1 $?
   "$me" "$tmp/m1" --add -A >/dev/null 2>&1; t "--add -A refused" 1 $?
+  echo x > i.txt
+  "$me" "$tmp/m1" --add '*.txt' >/dev/null 2>&1; t "--add glob is literal" 1 $?
+  "$me" "$tmp/m1" --add ':/' >/dev/null 2>&1; t "--add :/ magic is literal" 1 $?
+  mkdir newdir; echo s > newdir/.env
+  "$me" "$tmp/m1" --add newdir >/dev/null 2>&1; t "--add dir with untracked refused" 1 $?
+  rm -rf newdir i.txt
   t "still 2 commits" 2 "$(count)"
 
   git reset -q
@@ -104,6 +117,13 @@ self_test() {
   echo 3 > h.txt
   "$me" "$tmp/m3" --add h.txt >/dev/null 2>&1; t "hybrid commit rc" 0 $?
   if [ "$(git log -1 --format=%B)" = "$(printf 'feat(x): a\n\nchore(y): b\n')" ]; then t "hybrid preserved" 0 0; else t "hybrid preserved" 0 1; fi
+
+  git init -q --bare "$tmp/o.git" && git remote add origin "$tmp/o.git"
+  git push -q origin HEAD:refs/heads/main 2>/dev/null && git fetch -q origin
+  git checkout -q -b feat1 origin/main 2>/dev/null && echo 4 > k.txt && git add k.txt && git commit -qm 'feat(k): k'
+  "$me" --push-only >/dev/null 2>&1; t "push-only rc" 0 $?
+  [ "$(git -C "$tmp/o.git" rev-parse main)" != "$(git rev-parse HEAD)" ] && git -C "$tmp/o.git" rev-parse -q --verify feat1 >/dev/null
+  t "push-only tracking origin/main pushes own name" 0 $?
 
   echo "passed=$pass failed=$fail"
   [ "$fail" -eq 0 ]
