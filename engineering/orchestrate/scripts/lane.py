@@ -3,11 +3,12 @@
 
   lane.py host
   lane.py available
+  lane.py probe <claude|codex>
   lane.py model <claude|codex> <light|standard|deep> [--visual]
   lane.py budget [--only claude|codex]
   lane.py --self-test
 """
-import json, os, re, shutil, subprocess, sys, time
+import json, os, re, shutil, subprocess, sys, tempfile, time
 from pathlib import Path
 
 HOME = Path.home()
@@ -45,6 +46,37 @@ def available(which=shutil.which, run=subprocess.run):
         return claude, False
     flags = set(re.findall(r"(?<![\w-])--[\w-]+", help_text))
     return claude, {"--json", "--output-last-message", "--sandbox"} <= flags
+
+
+def probe(provider, run=subprocess.run):
+    url = {"claude": "https://api.anthropic.com", "codex": "https://api.openai.com"}[provider]
+    try:
+        result = run(["curl", "-sS", "-m", "5", "-o", "/dev/null", url], capture_output=True)
+        net = "ok" if result.returncode == 0 else "fail"
+    except OSError:
+        net = "unknown"
+
+    try:
+        with tempfile.NamedTemporaryFile(dir=tempfile.gettempdir()):
+            pass
+        write = "ok"
+    except OSError:
+        write = "fail"
+
+    mcp = "unknown"
+    if provider == "codex":
+        try:
+            result = run(["codex", "mcp", "list"], capture_output=True, text=True)
+            if result.returncode == 0 and re.search(r"^Name[ \t]+(?:Command|Url)\b[^\n]*\n\S", result.stdout, re.M):
+                mcp = "ok"
+        except OSError:
+            pass
+
+    lines = [f"net: {net}", f"write: {write}", "skills: unknown", f"mcp: {mcp}"]
+    if provider == "claude" and net == "fail":
+        lines.append("hint: enable sandbox_workspace_write.network_access "
+                     "(claude -p reports 'Not logged in' when the real cause is no network)")
+    return lines
 
 
 def window(used, resets_at, minutes, now):
@@ -151,7 +183,6 @@ def model(provider, tier, *, visual=False, path=CODEX_MODELS):
 
 
 def self_test():
-    import tempfile
     from unittest.mock import patch
 
     assert host({"CODEX_THREAD_ID": "1"}) == "codex"
@@ -170,6 +201,38 @@ def self_test():
     assert available(lambda name: f"/bin/{name}", help_output) == (True, True)
     assert available(lambda name: None, help_output) == (False, False)
     assert available(lambda name: f"/bin/{name}", incomplete_help) == (True, False)
+
+    def codex_probe(command, **kwargs):
+        if command == ["codex", "mcp", "list"]:
+            return subprocess.CompletedProcess(command, 0, stdout="Name  Command  Status\nfiles  server  enabled\n")
+        assert command == ["curl", "-sS", "-m", "5", "-o", "/dev/null", "https://api.openai.com"]
+        return subprocess.CompletedProcess(command, 0)
+
+    def claude_offline(command, **kwargs):
+        assert command == ["curl", "-sS", "-m", "5", "-o", "/dev/null", "https://api.anthropic.com"]
+        return subprocess.CompletedProcess(command, 6)
+
+    assert probe("codex", codex_probe) == ["net: ok", "write: ok", "skills: unknown", "mcp: ok"]
+    assert probe("claude", claude_offline) == [
+        "net: fail", "write: ok", "skills: unknown", "mcp: unknown",
+        "hint: enable sandbox_workspace_write.network_access "
+        "(claude -p reports 'Not logged in' when the real cause is no network)",
+    ]
+    with patch.object(tempfile, "NamedTemporaryFile", side_effect=PermissionError):
+        assert probe("codex", codex_probe)[1] == "write: fail"
+
+    def empty_mcp(command, **kwargs):
+        if command == ["codex", "mcp", "list"]:
+            return subprocess.CompletedProcess(command, 0, stdout="No MCP servers configured yet.\n")
+        return codex_probe(command, **kwargs)
+
+    assert probe("codex", empty_mcp)[3] == "mcp: unknown"
+    try:
+        main(["probe", "unknown"])
+    except SystemExit as error:
+        assert error.code == __doc__ and "lane.py probe <claude|codex>" in error.code
+    else:
+        raise AssertionError("probe accepted an unknown provider")
 
     now = 1_000_000_000
     # side/route
@@ -232,8 +295,7 @@ def self_test():
     print("self-test ok")
 
 
-if __name__ == "__main__":
-    a = sys.argv[1:]
+def main(a):
     if a == ["--self-test"]:
         self_test()
     elif a == ["host"]:
@@ -241,6 +303,8 @@ if __name__ == "__main__":
     elif a == ["available"]:
         for provider, present in zip(PROVIDERS, available()):
             print(f"{provider}: {'yes' if present else 'no'}")
+    elif len(a) == 2 and a[0] == "probe" and a[1] in PROVIDERS:
+        print("\n".join(probe(a[1])))
     elif a == ["budget"]:
         print("\n".join(budget()))
     elif len(a) == 3 and a[:2] == ["budget", "--only"] and a[2] in PROVIDERS:
@@ -250,3 +314,7 @@ if __name__ == "__main__":
         print(model(a[1], a[2], visual=len(a) == 4))
     else:
         sys.exit(__doc__)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

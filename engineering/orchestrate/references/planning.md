@@ -15,9 +15,9 @@ Design tree, ticked off during grilling.
 ## Contracts
 Interfaces, types, file ownership.
 ## Waves
-Same table as the preview.
+Same table as the preview, Needs column included.
 ## Log
-One line per provider drop (provider, reason), launch (task, tier, agent ID), result, retry or escalation.
+One line per probe result (provider, lines), provider drop (provider, reason), launch (task, tier, agent ID), result, retry or escalation.
 ```
 
 ## Steps
@@ -45,6 +45,7 @@ One line per provider drop (provider, reason), launch (task, tier, agent ID), re
 4. **Group into waves** of up to 5 independent tasks. Each file has exactly one owner in its wave.
 5. **Cut low-gain work.** Mark it optional or drop it.
 6. **Route and check budget (host only).** Before the preview, including on the fast lane, run `python3 -I <skill dir>/scripts/lane.py budget` once for eligible providers (`--only <provider>` when one remains). Assign providers per `references/providers.md` `## Routing and budget`. Use the result for the `Parallel` and `Deep` lines.
+7. **Needs (host only).** Tag each task `net`, `mcp`, `skill` or `none`: `gh`, installs and fetches count as `net`; MCP tools as `mcp`; skills as `skill`. A task with Needs other than `none` runs on the host provider. Only a `net` task may go to the other provider, and only if `references/providers.md` `## Capability probe` reported `net: ok` for it. Step 6 routing and budget moves respect this.
 
 ## Preview template
 
@@ -53,9 +54,9 @@ One line per provider drop (provider, reason), launch (task, tier, agent ID), re
 **Goal:** … · **Done when:** … · **Out of scope:** …
 **Decisions:** ADR NNNN <title>, … · **GLOSSARY.md:** <n> terms added/changed
 
-| # | Task | Tier | Provider | Files owned | Depends on | Acceptance |
-|---|------|------|----------|-------------|------------|------------|
-| 1.1 | … | <tier> → <model> | <provider> | … | — | … |
+| # | Task | Tier | Provider | Needs | Files owned | Depends on | Acceptance |
+|---|------|------|----------|-------|-------------|------------|------------|
+| 1.1 | … | <tier> → <model> | <provider> | <net\|mcp\|skill\|none> | … | — | … |
 
 Record a reason for every deep row in the plan (security surface, unsplittable score of 5–6, or user request).
 
