@@ -22,7 +22,7 @@ This skill is the inverse lens of [research-app-gaps](../research-app-gaps/SKILL
 Before doing anything else, parse the invocation:
 
 - **Niche** (required): the quoted string after `/research-competitor-analysis`. Convert to a slug for file naming: lowercase, spaces → hyphens, strip punctuation. Example: `"Meditation Apps"` → `meditation-apps`.
-- **--competitors** (optional): comma-separated competitor names in quotes. If present, skip Discovery entirely and use exactly these. Confirm the list to the user before proceeding.
+- **--competitors** (optional): comma-separated competitor names in quotes. If present, skip Discovery entirely and use exactly these. Ask the user via AskUserQuestion to confirm the list ("Proceed" / "Edit list") and STOP until they answer. Do not start Competitor research before that.
 - **--platform** (optional): one of `mobile` | `web` | `both`. If present, skip the platform question below and use this value.
 - **--market** (optional): a free-text market string (e.g. `--market "Japan"`, `--market global`). If present, skip the market question below and use this value verbatim.
 
@@ -51,7 +51,7 @@ Store the choices as `platform` (`mobile` | `web` | `both`) and `market`.
   - If it's unclear or nonsensical, re-prompt **once** via AskUserQuestion offering your best-guess correction(s) if you can infer any (e.g. "Inida" → India, "Germny" → Germany, "Tokyo" → Japan) plus a **Global** fallback option. If it still can't be matched to a real market on this retry (or the user skips), default to **Global**.
 - If the user dismisses the prompt entirely, default to **Global**.
 
-Do not proceed until both `platform` and `market` are known. The Market question is asked even when `--competitors` pins the list, because it still affects review locale and report framing.
+Do not proceed until both `platform` and `market` are known. If the prompt is dismissed: market defaults to Global; for platform, re-ask once, then default to both and say so. The Market question is asked even when `--competitors` pins the list, because it still affects review locale and report framing.
 
 ## Phases
 
@@ -68,4 +68,6 @@ After synthesis, always produce all three — never skip any:
 2. **Markdown report**: `[niche-slug]/[niche-slug]-competitors-[YYYY-MM-DD].md` in the current working directory.
 3. **HTML report**: `[niche-slug]/[niche-slug]-competitors-[YYYY-MM-DD].html` in the current working directory.
 
-Create the `[niche-slug]/` directory if it does not exist. Tell the user both file paths when done.
+Create the `[niche-slug]/` directory if it does not exist. If either file already exists, do not overwrite: ask the user (overwrite / new name with -2 suffix) before writing. Tell the user both file paths when done.
+
+Do not stage or commit the reports. If the user asks you to commit later, add no AI attribution (no Co-Authored-By, no Generated with Claude Code, no emoji trailers).

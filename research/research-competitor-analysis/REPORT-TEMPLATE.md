@@ -360,3 +360,4 @@ Use this structure:
 - In the feature matrix, always wrap cells with `class="has"` (✓), `class="no"` (✗), or `class="partial"` (~) — never leave a bare mark.
 - Omit any section or sub-block that has no data (e.g. a competitor with no sentiment signals) rather than rendering an empty container.
 - Do not add `<script>` tags. Interactivity comes only from native `<details>`/`<summary>` elements.
+- HTML-escape all fetched text (quotes, competitor names, taglines, pricing text) before inserting it: & → &amp;, < → &lt;, > → &gt;, " → &quot;, ' → &#39;. Never insert fetched text as raw HTML or inside an attribute.
