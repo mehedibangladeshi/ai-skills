@@ -12,7 +12,7 @@ The useful answer depends on your project, the current prices or limits, and the
 
 - **Looks at your project, read-only.** When the question is about your code, it skims the README, dependencies and platform folders first. It never edits anything.
 - **Asks one question at a time.** Only when the answer would change. Otherwise it states its assumption and moves on, so you can correct it.
-- **Compares real options.** 2 to 3 genuinely different approaches, with pros and cons compared on named axes such as cost, effort, risk and lock-in. A "do less" option appears when it is real.
+- **Compares real options.** Light mode compares 2–3 distinct approaches. Deep mode generates at least 6 before narrowing. It compares pros and cons on named axes such as cost, effort, risk and lock-in, including a "do less" option when viable.
 - **Recommends with a confidence level.** One opinionated pick, high, medium or low confidence, and what would change its mind.
 - **Cross-checks its own pick.** It argues for the strongest rival and runs a quick pre-mortem before it finalises.
 - **Labels its facts.** Time-sensitive claims (prices, limits, versions, APIs) are checked against primary sources. Each material claim is tagged `Verified`, `From memory`, `Unverified` or `Conflicting`.
@@ -62,8 +62,10 @@ Easiest: paste `Fetch and follow https://raw.githubusercontent.com/mehedibanglad
 **Or clone + symlink** (update with `git pull`):
 ```bash
 git clone https://github.com/mehedibangladeshi/ai-skills.git
-mkdir -p ~/.claude/skills && ln -s "$(pwd)/ai-skills/research/deepthink" ~/.claude/skills/deepthink
+mkdir -p ~/.agents/skills && ln -s "$(pwd)/ai-skills/research/deepthink" ~/.agents/skills/deepthink
 ```
+
+Use your harness's own skills directory in place of `~/.agents/skills` if needed.
 
 Start a new agent session to load it.
 
