@@ -15,7 +15,7 @@ The useful answer depends on your project, the current prices or limits, and the
 - **Compares real options.** 2 to 3 genuinely different approaches, with pros and cons compared on named axes such as cost, effort, risk and lock-in. A "do less" option appears when it is real.
 - **Recommends with a confidence level.** One opinionated pick, high, medium or low confidence, and what would change its mind.
 - **Cross-checks its own pick.** It argues for the strongest rival and runs a quick pre-mortem before it finalises.
-- **Labels its facts.** Time-sensitive claims (prices, limits, versions, APIs) are checked against primary sources. Each material claim is tagged `Verified`, `From memory` or `Unverified`.
+- **Labels its facts.** Time-sensitive claims (prices, limits, versions, APIs) are checked against primary sources. Each material claim is tagged `Verified`, `From memory`, `Unverified` or `Conflicting`.
 
 ## Before / after
 
@@ -39,15 +39,25 @@ Files in the skill folder:
 
 | File | Role |
 |------|------|
-| `SKILL.md` | The loop: triage, one question, options, recommendation, cross-check, facts, closure. |
-| `FACT-CHECK.md` | How to verify time-sensitive claims and when to launch parallel researchers. |
+| `SKILL.md` | Modes, triage, web research, innovation and closure. |
+| `references/web-research.md` | Safe web lookups: tool ladder, security, sources and evidence labels. |
+| `references/innovation.md` | Thinking techniques and the light/deep pipeline. |
 | `DECISION-DOC.md` | Template for a decision doc. Used only if you ask for one. |
+| `tests/lint.sh` | Structural lint. Run with `bash research/deepthink/tests/lint.sh`. |
+
+## Light vs deep mode
+
+Light is the default: short turns and a small set of useful thinking moves. Deep is for costly, irreversible or novel decisions: it explores more options, checks prior art and critiques the recommendation.
+
+## Works on any harness
+
+The skill needs no specific tools. It uses web research, subagents or repo access when available, and says when it cannot verify or inspect something.
 
 Output: a summary of at most 5 lines at the end, with the recommendation, key reasons, labelled facts and open questions. A decision doc is written only if you say yes. Without that, no files are saved.
 
 ## Install
 
-Easiest: paste `Fetch and follow https://raw.githubusercontent.com/mehedibangladeshi/ai-skills/main/INSTALL.md` into your coding agent.
+Easiest: paste `Fetch and follow https://raw.githubusercontent.com/mehedibangladeshi/ai-skills/main/INSTALL.md` into any Agent Skills-compatible agent.
 
 **Or clone + symlink** (update with `git pull`):
 ```bash
@@ -55,11 +65,11 @@ git clone https://github.com/mehedibangladeshi/ai-skills.git
 mkdir -p ~/.claude/skills && ln -s "$(pwd)/ai-skills/research/deepthink" ~/.claude/skills/deepthink
 ```
 
-Start a new Claude Code session to load it.
+Start a new agent session to load it.
 
 ## Requirements
 
-- Optional: web search and fetch access in Claude Code. With it, time-sensitive claims are checked against primary sources. Without it, the answer says so and labels those claims `From memory`.
+- Optional: web search and fetch access. With it, time-sensitive claims are checked against primary sources. Without it, the answer says so and labels those claims `From memory`.
 - Read access to the project you ask about. It never needs write access.
 
 ## FAQ
