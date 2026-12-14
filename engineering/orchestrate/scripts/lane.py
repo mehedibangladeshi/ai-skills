@@ -6,6 +6,9 @@
   lane.py probe <claude|codex>
   lane.py model <claude|codex> <light|standard|deep> [--visual]
   lane.py budget [--only claude|codex]
+  lane.py spawn <dir> <name> <shell-command>
+  lane.py wait <dir> [seconds]
+  lane.py status <dir>
   lane.py --self-test
 """
 import json, os, re, shutil, subprocess, sys, tempfile, time
@@ -182,6 +185,57 @@ def model(provider, tier, *, visual=False, path=CODEX_MODELS):
         return flags  # family not found: user's default model
 
 
+def spawn(directory, name, command):
+    """Run `command` (a shell string) detached. Writes <name>.pid at launch and <name>.done (exit code) at exit."""
+    if not re.fullmatch(r"[A-Za-z0-9_.-]+", name):
+        raise SystemExit("name must match [A-Za-z0-9_.-]+")
+    d = Path(directory)
+    d.mkdir(parents=True, exist_ok=True)
+    (d / f"{name}.done").unlink(missing_ok=True)
+    wrapper = '( eval "$1" ); rc=$?; echo "$rc" > "$2.tmp" && mv "$2.tmp" "$2"'
+    proc = subprocess.Popen(
+        ["sh", "-c", wrapper, "sh", command, str(d / f"{name}.done")],
+        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        start_new_session=True,
+    )
+    (d / f"{name}.pid").write_text(str(proc.pid))
+    return proc.pid
+
+
+def worker_states(directory):
+    """name -> 'done rc=<n>' | 'live' | 'lost' (no .done and the process is gone)."""
+    states = {}
+    for pidfile in sorted(Path(directory).glob("*.pid")):
+        name = pidfile.stem
+        done = pidfile.with_name(f"{name}.done")
+        if done.exists():
+            states[name] = f"done rc={done.read_text().strip()}"
+            continue
+        try:
+            os.kill(int(pidfile.read_text()), 0)
+            states[name] = "live"
+        except (OSError, ValueError):
+            states[name] = "lost"
+    return states
+
+
+def wait(directory, seconds, sleep=time.sleep, now=time.monotonic):
+    """Poll until no worker is live or `seconds` pass. Returns (states, all_finished)."""
+    end = now() + seconds
+    while True:
+        states = worker_states(directory)
+        if "live" not in states.values():
+            return states, True
+        if now() >= end:
+            return states, False
+        sleep(min(2, max(0.0, end - now())))
+
+
+def print_states(states):
+    for name, state in states.items():
+        print(f"{name}: {state}")
+
+
 def self_test():
     from unittest.mock import patch
 
@@ -292,6 +346,26 @@ def self_test():
         assert model("codex", "light", visual=True, path=cache) == "-m gpt-6.1-terra -c model_reasoning_effort=low"
         cache.write_text('{"models": []}')
         assert model("codex", "deep", path=cache) == "-c model_reasoning_effort=high"
+    with tempfile.TemporaryDirectory() as tmp:
+        d = Path(tmp) / "run"
+        spawn(d, "ok", "exit 0")
+        spawn(d, "bad", "exit 3")
+        states, finished = wait(d, 10)
+        assert finished and states == {"bad": "done rc=3", "ok": "done rc=0"}, states
+        spawn(d, "slow", "sleep 5")
+        states, finished = wait(d, 0)
+        assert not finished and states["slow"] == "live", states
+        (d / "ghost.pid").write_text("999999999")
+        assert worker_states(d)["ghost"] == "lost"
+        os.kill(int((d / "slow.pid").read_text()), 15)
+        spawn(d, "redirect", f"echo hi > {d}/redirect.out")
+        assert wait(d, 10, sleep=lambda s: None)[0]["redirect"] == "done rc=0"
+        assert (d / "redirect.out").read_text() == "hi\n"
+        try:
+            spawn(d, "bad name", "true")
+            raise AssertionError("bad name accepted")
+        except SystemExit:
+            pass
     print("self-test ok")
 
 
@@ -309,6 +383,14 @@ def main(a):
         print("\n".join(budget()))
     elif len(a) == 3 and a[:2] == ["budget", "--only"] and a[2] in PROVIDERS:
         print("\n".join(budget(only=a[2])))
+    elif len(a) == 4 and a[0] == "spawn":
+        print(spawn(a[1], a[2], a[3]))
+    elif a[:1] == ["wait"] and len(a) in (2, 3) and (len(a) == 2 or a[2].isdigit()):
+        states, finished = wait(a[1], int(a[2]) if len(a) == 3 else 60)
+        print_states(states)
+        sys.exit(0 if finished else 3)
+    elif len(a) == 2 and a[0] == "status":
+        print_states(worker_states(a[1]))
     elif (a[:1] == ["model"] and len(a) >= 3 and a[1] in PROVIDERS
           and a[2] in TIERS and a[3:] in ([], ["--visual"])):
         print(model(a[1], a[2], visual=len(a) == 4))
