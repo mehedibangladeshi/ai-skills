@@ -26,7 +26,7 @@ Everything below is for you, the agent. Follow it step by step.
 | rn-version-upgrade | engineering | Upgrades React Native across JS, Android and iOS, one platform at a time. | say "upgrade React Native to 0.84" |
 | research-app-gaps | research | Mines app reviews and Reddit for unmet needs in an app niche. | `/research-app-gaps "<niche>"` |
 | research-competitor-analysis | research | Profiles the top competitors in a niche and suggests how to win. | `/research-competitor-analysis "<niche>"` |
-| deepthink | research | A thinking partner: compares options, fact-checks time-sensitive claims, recommends with a confidence level; writes a doc only on request. | `/deepthink` |
+| deepthink | research | A thinking partner: researches fresh web facts, generates structured ideas, and recommends with a confidence level; writes a doc only on request. | `/deepthink` |
 | reflect | documentation | Updates CLAUDE.md, AGENTS.md, docs/ and README to match what changed. | `/reflect` |
 
 ## Steps
