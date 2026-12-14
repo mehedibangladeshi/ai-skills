@@ -11,7 +11,7 @@ Run `lane.py host` once at start (and on `resume`): `CODEX_THREAD_ID` set → `c
 - Codex reads only `name` and `description` from `SKILL.md` frontmatter. The policy in `agents/openai.yaml` sets `allow_implicit_invocation: false`. Invoke explicitly with `$orchestrate <goal>` or select it from `/skills`.
 - Orchestrator = the host model. A light-tier host (see `## Model map`) → ask the user to switch to a standard or deep model, then STOP.
 - The host's own provider is always available natively. At GRILL start and on resume, use `lane.py available` for the other provider's CLI. If the host lacks native sub-agents, check the CLIs for all workers. Drop any provider that needs a CLI reported as unavailable.
-- `other` host: no native sub-agents, see `## No sub-agents`. Launch with `lane.py spawn` (see `## Launching`, host without background Bash). The available CLIs are the providers.
+- `other` host: no native sub-agents, see `## No sub-agents`. Use the Pi extension tools when available and fall back to `lane.py spawn` (see `## Launching`). The available CLIs are the providers.
 - The eligible providers are those allowed by the run (`## Flags`), available, and not dropped during the run. Use only these for worker routing, fallbacks, budget checks and slots. For a dropped provider, show `<provider> unavailable: <reason>` in the preview.
 - Record the run's allowed providers in the plan and log every drop with its reason. On resume, restore the allowed providers and drop log first. The availability check may add drops only.
 - After the fast-lane decision, record the actual planner and eligible workers under Status: `Host: <claude|codex|other> · Planner: <claude|codex|host> · Providers: claude+codex | <one>`. Use `Planner: host` when an `other` host plans locally.
@@ -69,7 +69,9 @@ claude -p $(python3 -I <skill dir>/scripts/lane.py model claude standard) --outp
 - Builders and verifiers use `--permission-mode acceptEdits`; forbid edits in verifier briefs. Scouts, analysts and reviewers use `--permission-mode plan` with `--allowedTools "Read,Glob,Grep,Bash"`.
 - Read only the final `result` field of the JSON.
 
-**Host without background Bash (Pi, `other`).** Every worker is a CLI worker, and `run_in_background` doesn't exist. Use `lane.py spawn` instead, with the same command as the Claude-host/codex-worker and Codex-host/claude-worker examples above (flags still inlined via `$(lane.py model ...)`):
+**Pi host with the orchestrate-workers extension.** If `spawn_worker` and `wait_workers` exist in the session, use them. Pass the task identifier in the required `task` parameter and the brief in `brief`. Use role `read` for scouts, analysts and reviewers, `write` for builders and verifiers. Set `own` to the task's Own paths, `tier` from the plan, and `provider` to `codex`, `claude` or `pi` per routing. Completion arrives as an `orchestrate-worker` message carrying the REPORT; use `wait_workers` only when you must block. The tool enforces the slot cap: 3 by default, 5 after the user runs `/worker-slots 5`. Any `OUTSIDE-OWN` lines in a completion message count as a verify finding. Without these tools, use the `lane.py spawn` path below. The `pi` provider has no sandbox; read-only is enforced only by a tool restriction, so keep security-surface tasks on codex or claude.
+
+**Host without background Bash (Pi, `other`).** Use the Pi extension tools when present. Otherwise use `lane.py spawn` with the same command as the Claude-host/codex-worker and Codex-host/claude-worker examples above (flags still inlined via `$(lane.py model ...)`):
 
 ```
 python3 -I <skill dir>/scripts/lane.py spawn <scratch>/run <task> '<the worker command, with its own redirections>'
