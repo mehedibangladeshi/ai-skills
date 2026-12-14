@@ -1,0 +1,8 @@
+{
+	"name": "@mehedibangladeshi/pi-orchestrate-workers",
+	"version": "0.1.0",
+	"type": "module",
+	"keywords": ["pi-package"],
+	"pi": { "extensions": ["./src/index.ts"] },
+	"scripts": { "test": "node --test test/" }
+}
