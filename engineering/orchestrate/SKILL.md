@@ -25,7 +25,7 @@ Run phases in order; track them in the plan's Status line.
 
 **Model check first.** The host model is the orchestrator. If it is light-tier (see `references/providers.md` `## Model map`), ask the user to switch to a standard or deep model, then STOP. Never change models yourself.
 
-**Provider setup.** Always read `references/providers.md` before GRILL step 1. Follow `## Host detection`, check CLI availability with `python3 -I scripts/lane.py available` from the skill directory, and apply `## Flags` to the goal. On Claude Code or Codex CLI, the native provider is available independently of the CLI check. On any other host (Pi), workers run as CLI processes launched with `lane.py spawn` and collected with `lane.py wait` (`references/providers.md` `## Launching`).
+**Provider setup.** Always read `references/providers.md` before GRILL step 1. Follow `## Host detection`, check CLI availability with `python3 -I scripts/lane.py available` from the skill directory, and apply `## Flags` to the goal. On Claude Code or Codex CLI, the native provider is available independently of the CLI check. On Pi, use the orchestrate-workers extension when its tools exist; otherwise use CLI workers launched with `lane.py spawn` and collected with `lane.py wait` (`references/providers.md` `## Launching`).
 
 ## 1 · GRILL
 

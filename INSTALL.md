@@ -1,5 +1,7 @@
 # Install ai-skills
 
+Optional Pi worker extension: see [pi/orchestrate-workers/README.md](pi/orchestrate-workers/README.md).
+
 For humans: paste this into Claude Code or any coding agent.
 
 ```

@@ -1,5 +1,7 @@
 # ai-skills
 
+Optional Pi worker extension: see [pi/orchestrate-workers/README.md](pi/orchestrate-workers/README.md).
+
 You ask an agent for a feature and it writes a plan, skips the questions, burns your best model on boilerplate and signs your commits with a trailer you never wanted. These are Claude Code Agent Skills that fix that, one habit at a time.
 
 ## Install in 10 seconds
