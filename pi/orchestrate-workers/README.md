@@ -37,7 +37,7 @@ Defaults are loaded from the providers. Override models and effort in `~/.pi/age
 
 The first completion opens a 300 ms window. The extension sends the accumulated REPORTs in one `orchestrate-worker` message and triggers one host turn. Each report has its own delimiters and the message labels the reports as untrusted data. The orchestrator should use `wait_workers` only when it must block.
 
-Own checks compare snapshots of changed paths before and after a worker. Both paths in a rename are checked. Files already dirty at launch are skipped, so further edits to them are outside the check's coverage. The check may include edits from other live workers and never reverts files. Treat each `OUTSIDE-OWN` line as a verify finding. If either Git snapshot fails, the completion message includes `OWN-CHECK-UNAVAILABLE (git failed)`.
+Own checks compare snapshots of changed paths before and after a worker. Both paths in a rename are checked. Files already dirty at launch are skipped, so further edits to them are outside the check's coverage. Paths owned by write workers that ran at the same time are skipped, so a stray edit inside another writer's Own goes unnoticed. Other workers' edits outside their Own can still appear. The check never reverts files. Treat each `OUTSIDE-OWN` line as a verify finding. If either Git snapshot fails, the completion message includes `OWN-CHECK-UNAVAILABLE (git failed)`.
 
 ## Safety
 

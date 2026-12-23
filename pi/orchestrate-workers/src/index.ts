@@ -14,6 +14,10 @@ function isRunning(worker: WorkerInfo): boolean {
 	return worker.state === "running";
 }
 
+function writeOwn(spec: WorkerSpec): string[] {
+	return spec.role === "read" ? [] : spec.own;
+}
+
 function result<T>(text: string, details: T, isError = false) {
 	return { content: [{ type: "text" as const, text }], details, ...(isError ? { isError } : {}) };
 }
@@ -42,7 +46,7 @@ export function createExtension(deps: { manager?: WorkerManager; gitPorcelainFn?
 		const outDir = deps.manager ? tmpdir() : mkdtempSync(join(tmpdir(), "pi-orchestrate-workers-"));
 		const models = loadModels();
 		const porcelain = deps.gitPorcelainFn ?? gitPorcelain;
-		const snapshots = new Map<string, { spec: WorkerSpec; before: string | null }>();
+		const snapshots = new Map<string, { spec: WorkerSpec; before: string | null; concurrentOwn: string[] }>();
 		const pendingReports: string[] = [];
 		let wakeTimer: ReturnType<typeof setTimeout> | undefined;
 		let ui: ExtensionContext["ui"] | undefined;
@@ -58,12 +62,12 @@ export function createExtension(deps: { manager?: WorkerManager; gitPorcelainFn?
 			let warning = "";
 			if (snapshot) {
 				snapshots.delete(worker.id);
-				const { spec, before } = snapshot;
+				const { spec, before, concurrentOwn } = snapshot;
 				const after = porcelain(spec.cwd);
 				if (before === null || after === null) {
 					warning = "OWN-CHECK-UNAVAILABLE (git failed)";
 				} else {
-					worker.ownViolations = ownViolations(changedPaths(before), changedPaths(after), spec.role === "read" ? [] : spec.own);
+					worker.ownViolations = ownViolations(changedPaths(before), changedPaths(after), [...writeOwn(spec), ...concurrentOwn]);
 				}
 			}
 			if (shuttingDown) return;
@@ -117,7 +121,13 @@ export function createExtension(deps: { manager?: WorkerManager; gitPorcelainFn?
 					spec = { ...params, role: params.role ?? "read", own: params.own ?? [], cwd };
 					const before = porcelain(cwd);
 					worker = manager.spawn(spec);
-					snapshots.set(worker.id, { spec, before });
+					// ponytail: a stray edit inside a concurrent writer's Own goes unnoticed; per-worker worktrees if that matters.
+					const concurrentOwn: string[] = [];
+					for (const other of snapshots.values()) {
+						concurrentOwn.push(...writeOwn(other.spec));
+						other.concurrentOwn.push(...writeOwn(spec));
+					}
+					snapshots.set(worker.id, { spec, before, concurrentOwn });
 				} catch (error) {
 					const message = error instanceof Error ? error.message : String(error);
 					return result(message, { error: message }, true);
