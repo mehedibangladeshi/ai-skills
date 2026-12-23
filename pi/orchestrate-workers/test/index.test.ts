@@ -232,6 +232,21 @@ test("read workers flag changes even within a supplied Own entry and work withou
 	assert.match((messages[0][0] as { content: string }).content, /OUTSIDE-OWN: src\/edit\.ts/);
 });
 
+test("edits inside a concurrent writer's Own are not flagged, even after that writer finishes", async (t) => {
+	t.mock.timers.enable({ apis: ["setTimeout"] });
+	const { call, manager, snapshots } = setup();
+	snapshots.set(workspace, "");
+	await call("spawn_worker", { ...spawnParams, role: "read", own: [] });
+	await call("spawn_worker", { ...spawnParams, role: "write", own: ["out.txt"] });
+	snapshots.set(workspace, "?? out.txt\n?? stray.txt\n");
+	manager.finish("w2");
+	await call("wait_workers", { ids: ["w2"] });
+	manager.finish("w1");
+	await call("wait_workers");
+	assert.deepEqual(manager.get("w1")!.ownViolations, ["stray.txt"]);
+	assert.deepEqual(manager.get("w2")!.ownViolations, ["stray.txt"]);
+});
+
 test("a failed Git snapshot at either end appears in the completion message", async (t) => {
 	t.mock.timers.enable({ apis: ["setTimeout"] });
 	const { call, manager, snapshots, messages } = setup();
