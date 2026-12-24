@@ -1,6 +1,6 @@
 # Install ai-skills
 
-Optional Pi worker extension: see [pi/orchestrate-workers/README.md](pi/orchestrate-workers/README.md).
+Optional Pi workers: [pi/orchestrate-agents](pi/orchestrate-agents/README.md) with the pi-subagents extension (preferred; `lane.py own` and `lane.py cost` support it). [pi/orchestrate-workers](pi/orchestrate-workers/README.md) stays as the fallback.
 
 For humans: paste this into Claude Code or any coding agent.
 

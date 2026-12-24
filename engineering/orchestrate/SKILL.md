@@ -25,7 +25,7 @@ Run phases in order; track them in the plan's Status line.
 
 **Model check first.** The host model is the orchestrator. If it is light-tier (see `references/providers.md` `## Model map`), ask the user to switch to a standard or deep model, then STOP. Never change models yourself.
 
-**Provider setup.** Always read `references/providers.md` before GRILL step 1. Follow `## Host detection`, check CLI availability with `python3 -I scripts/lane.py available` from the skill directory, and apply `## Flags` to the goal. On Claude Code or Codex CLI, the native provider is available independently of the CLI check. On Pi, use the orchestrate-workers extension when its tools exist; otherwise use CLI workers launched with `lane.py spawn` and collected with `lane.py wait` (`references/providers.md` `## Launching`).
+**Provider setup.** Always read `references/providers.md` before GRILL step 1. Follow `## Host detection`, check CLI availability with `python3 -I scripts/lane.py available` from the skill directory, and apply `## Flags` to the goal. On Claude Code or Codex CLI, the native provider is available independently of the CLI check. On Pi, use pi-subagents (`orch.*` agents, no CLI check needed) when its tools exist, then the orchestrate-workers extension, then CLI workers via `lane.py spawn` (`references/providers.md` `## Launching`).
 
 ## 1 · GRILL
 
@@ -51,7 +51,7 @@ Show `references/planning.md` `## Preview template`, then STOP and WAIT. Fast la
 
 **Control words**:
 - **stop** / **pause**: launch nothing new, let live agents finish and log, Status `Paused`, report done and pending.
-- **resume** (or goal `resume`): re-read the newest plan in `docs/plans/` not `Complete` or `Rejected`. Restore its allowed providers (including any single-provider restriction) and drop log. Re-check availability for new drops only, then continue from Status and Log. Launched task with no logged result: inspect `git diff -- <Own>`; treat as failed attempt. Approval stands only if Status shows it was given (`Executing`, `Verifying`, or `Paused` after execution began) and scope is unchanged; at `Grilling` or `Awaiting approval`, re-show the preview and WAIT.
+- **resume** (or goal `resume`): re-read the newest plan in `docs/plans/` not `Complete` or `Rejected`. Restore its allowed providers (including any single-provider restriction) and drop log. Re-check availability for new drops only, then continue from Status and Log. Launched task with no logged result: on pi-subagents, first follow run recovery in `references/providers.md` `## Launching`; otherwise inspect `git diff -- <Own>` and treat it as a failed attempt. Approval stands only if Status shows it was given (`Executing`, `Verifying`, or `Paused` after execution began) and scope is unchanged; at `Grilling` or `Awaiting approval`, re-show the preview and WAIT.
 - **reject**: Status `Rejected`, list glossary (GLOSSARY.md or legacy CONTEXT.md)/ADR edits made this run, ask keep or revert, stop.
 
 | Thought | Reality |
@@ -71,6 +71,7 @@ Read `references/execution.md` and follow it.
 
 - Changed domain term or overturned decision: update `GLOSSARY.md` (legacy `CONTEXT.md` per references/domain-modeling.md) or supersede the ADR.
 - Plan `Complete`, with actual tier mix and escalations.
+- On Pi with pi-subagents, report cost per `references/providers.md` `## Launching` (CLOSE).
 - Report: built, verified, deviations, follow-ups, docs.
 - No map and heavy exploration: optionally suggest a code map (`references/codebase-map.md`).
 - Suggest commit/push/release; don't run. If the user asked for a commit in this run, commit via `/git-commit` when installed (it asks again); otherwise only suggest.

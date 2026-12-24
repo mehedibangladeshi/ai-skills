@@ -11,7 +11,8 @@ Run `lane.py host` once at start (and on `resume`): `CODEX_THREAD_ID` set → `c
 - Codex reads only `name` and `description` from `SKILL.md` frontmatter. The policy in `agents/openai.yaml` sets `allow_implicit_invocation: false`. Invoke explicitly with `$orchestrate <goal>` or select it from `/skills`.
 - Orchestrator = the host model. A light-tier host (see `## Model map`) → ask the user to switch to a standard or deep model, then STOP.
 - The host's own provider is always available natively. At GRILL start and on resume, use `lane.py available` for the other provider's CLI. If the host lacks native sub-agents, check the CLIs for all workers. Drop any provider that needs a CLI reported as unavailable.
-- `other` host: no native sub-agents, see `## No sub-agents`. Use the Pi extension tools when available and fall back to `lane.py spawn` (see `## Launching`). The available CLIs are the providers.
+- `other` host: no native sub-agents, see `## No sub-agents`. On Pi pick the engine per `## Launching`. With pi-subagents, `claude` and `codex` are Pi models and need no CLI: skip the CLI check and treat both as available; drop one only on a launch failure (`**Failures.**`). With orchestrate-workers or `lane.py spawn`, `claude` and `codex` still run their CLIs, so the available CLIs are the providers.
+- Where this file says "the host's provider", an `other` host uses claude when available, else codex.
 - The eligible providers are those allowed by the run (`## Flags`), available, and not dropped during the run. Use only these for worker routing, fallbacks, budget checks and slots. For a dropped provider, show `<provider> unavailable: <reason>` in the preview.
 - Record the run's allowed providers in the plan and log every drop with its reason. On resume, restore the allowed providers and drop log first. The availability check may add drops only.
 - After the fast-lane decision, record the actual planner and eligible workers under Status: `Host: <claude|codex|other> · Planner: <claude|codex|host> · Providers: claude+codex | <one>`. Use `Planner: host` when an `other` host plans locally.
@@ -69,9 +70,21 @@ claude -p $(python3 -I <skill dir>/scripts/lane.py model claude standard) --outp
 - Builders and verifiers use `--permission-mode acceptEdits`; forbid edits in verifier briefs. Scouts, analysts and reviewers use `--permission-mode plan` with `--allowedTools "Read,Glob,Grep,Bash"`.
 - Read only the final `result` field of the JSON.
 
-**Pi host with the orchestrate-workers extension.** If `spawn_worker` and `wait_workers` exist in the session, use them. Pass the task identifier in the required `task` parameter and the brief in `brief`. Use role `read` for scouts, analysts and reviewers, `write` for builders and verifiers. Set `own` to the task's Own paths, `tier` from the plan, and `provider` to `codex`, `claude` or `pi` per routing. Completion arrives as an `orchestrate-worker` message carrying the REPORT; use `wait_workers` only when you must block. The tool enforces the slot cap: 3 by default, 5 after the user runs `/worker-slots 5`. Any `OUTSIDE-OWN` lines in a completion message count as a verify finding. Without these tools, use the `lane.py spawn` path below. The `pi` provider has no sandbox; read-only is enforced only by a tool restriction, so keep security-surface tasks on codex or claude.
+**Pi host with pi-subagents (first choice).** Pick the engine by the tools present: `subagent` tools, with `orch.*` listed by `subagent_agents` → `spawn_worker`/`wait_workers` (next section) → `lane.py spawn`. Install: `pi/orchestrate-agents`.
 
-**Host without background Bash (Pi, `other`).** Use the Pi extension tools when present. Otherwise use `lane.py spawn` with the same command as the Claude-host/codex-worker and Codex-host/claude-worker examples above (flags still inlined via `$(lane.py model ...)`):
+- Roles: scouts and analysts → `orch.scout`; builders → `orch.builder`; verifier → `orch.verifier`; reviewers → `orch.reviewer`. Pass `model` per launch from the Model map, and always `context: "fresh"` (a fork inherits the parent chat and tools). Set `options.globalConcurrencyLimit` to the slot cap on `tasks` calls only (Pi rejects it on a single launch).
+- Pi models replace the CLI providers: the claude column means `anthropic/claude-haiku-5-5|claude-sonnet-5-6|claude-opus-5-6`, the codex column means `openai-codex/gpt-6-luna|gpt-6.2-sol|gpt-6.3-astra`. `## Security` pairing still applies.
+- Parallel builders: one `subagent({ tasks: [{ agent: "orch.builder", task, model }, ...], context: "fresh", options: { globalConcurrencyLimit: <cap> } })` call. It runs as a workflow: the call returns a group id, and each child gets its own run id under the key `task-1`, `task-2`, ... in `tasks` order. Log the group id at launch. A single launch (`agent`, `task`) returns its run id directly. The user watches with `/subagents-fleet`.
+- Reports: launches run in the background and the finished run wakes you with a notice. A group's notice lists `Child runs: task-1=<run id>, ...` and, per child, its report preview and `Saved output:` path; read that file when the preview is cut (if it says `unavailable`, read the `Output artifact` path instead). `subagent_status({ id: <group id> })` shows the same child run ids. Use `subagent_wait({ id })` only when this turn needs the result. Log `<task> → <child run id>` for every child.
+- Redirect a live child with `subagent_steer({ id: <child run id>, message })`. Retries and review findings go back to the same builder with `subagent_resume({ id: <child run id>, message })`. It returns a new run id: log it as that task's id for later resumes and for cost. Resume keeps the model, so a tier escalation is a new launch; so is a refused resume (stopped child, no saved session), using the retry brief.
+- Run recovery (`resume`, or a launch with no logged report): check the logged id with `subagent_status({ id })`. Done → collect its report as above. Live → wait for it. A group cut short by a Pi exit (stopped, or failed with `owner-exited`) → `subagent_resume({ id: <group id> })` relaunches it, reusing finished children; log the new id (Pi may already have relaunched it on reopen: then wait for that run). Any other failed run, or one status cannot find, is a failed attempt.
+- `orch.scout` and `orch.reviewer` have no bash. For a review, write the diff (untracked files too) to a file outside the repo and give its path in the task.
+- Own check (git repos; otherwise use the `diff -ru` copy in `execution.md`): before each wave, `lane.py own snapshot <repo-root> <file>` (file outside the repo). Before the wave's verifier, `lane.py own check <repo-root> <file> <own>... docs/plans GLOSSARY.md CONTEXT.md docs/adr` with the union of the wave's Own plus those bookkeeping paths. Each `OUTSIDE-OWN` line is a verify finding, and so is exit code 2 (the check could not run). This check replaces the verifier's baseline comparison (`execution.md` VERIFY).
+- CLOSE: report cost with `lane.py cost <artifact-dir> <runId>...`, passing every child run id and resume id you logged (not group ids: metadata is written per child). `<artifact-dir>` holds `<runId>_<agent>[_<index>]_meta.json`: by default (`artifactDir: "session"`) it is `subagent-artifacts/` next to the parent Pi session file; `"project"` → `<cwd>/.pi/subagents/artifacts/`; `"temp"` → `<os temp dir>/pi-subagents-<scope>/artifacts/`. If you cannot find it, or a run prints `unknown`, ask the user to run `/subagent-cost`.
+
+**Pi host with the orchestrate-workers extension (fallback, when pi-subagents tools are absent).** If `spawn_worker` and `wait_workers` exist in the session, use them. Pass the task identifier in the required `task` parameter and the brief in `brief`. Use role `read` for scouts, analysts and reviewers, `write` for builders and verifiers. Set `own` to the task's Own paths, `tier` from the plan, and `provider` to `codex`, `claude` or `pi` per routing. Completion arrives as an `orchestrate-worker` message carrying the REPORT; use `wait_workers` only when you must block. The tool enforces the slot cap: 3 by default, 5 after the user runs `/worker-slots 5`. Any `OUTSIDE-OWN` lines in a completion message count as a verify finding. Without these tools, use the `lane.py spawn` path below. The `pi` provider has no sandbox; read-only is enforced only by a tool restriction, so keep security-surface tasks on codex or claude.
+
+**Host without background Bash (Pi, `other`).** Last resort, when no Pi extension tools exist. Use `lane.py spawn` with the same command as the Claude-host/codex-worker and Codex-host/claude-worker examples above (flags still inlined via `$(lane.py model ...)`):
 
 ```
 python3 -I <skill dir>/scripts/lane.py spawn <scratch>/run <task> '<the worker command, with its own redirections>'
@@ -89,7 +102,7 @@ python3 -I <skill dir>/scripts/lane.py wait <scratch>/run 120
 - Read only the worker's REPORT (`-o` file / `result` field). Logs only on non-zero exit: `tail -n 5`.
 - Same tree, same Own rules: the verifier catches changes outside Own.
 - Reviewers: use the matching `## Reviewer brief` or `## Security reviewer brief`.
-- Light roles (scouts, analysts, verifiers, fast-lane builders) run on the host's provider natively. With `--single-provider` naming the other provider they run there via CLI; on an `other` host use any eligible CLI.
+- Light roles (scouts, analysts, verifiers, fast-lane builders) run on the host's provider natively. With `--single-provider` naming the other provider they run there via CLI; on an `other` host use any eligible provider.
 - Tasks needing host-only tools (MCP, skills, AskUserQuestion) require an eligible host provider; otherwise pause and report.
 
 **Failures.** On either provider's rate-limit or auth error, drop it for the run and log why. An unusable cross-provider network (probe `net: fail`, or claude's `Not logged in` inside Codex) drops that provider for the affected roles with the probe's `hint:` line as the reason, not as a generic auth error. For a security build or review, apply `## Security`. Otherwise rerun on another eligible provider at the same tier without counting a retry. If none can take the role, pause and report. Other failures follow `execution.md`'s ladder.
@@ -105,12 +118,12 @@ Once per run (and on `resume`), before routing, run `lane.py probe <claude|codex
 ## Flags
 
 - `--claude` / `--codex`: select the planner. Same as host → no-op. Different → the PLAN step (task split, contracts, tiers) runs as ONE CLI call to that provider's deep model. Input: the lock + scout digests + `planning.md` `## Steps` (rules, not transcript). With zero questions, use the drafted lock and show it atop the preview. Output: the waves table + contracts. The host shows it in the preview and keeps grill, preview, gate, dispatch and verify. Fast lane never hands off: the host plans.
-- `--single-provider`: every worker on the flag's provider (`--claude`/`--codex`), else the host's (on `other`, first available CLI, claude preferred). If the sole provider is unavailable, stop and report.
+- `--single-provider`: every worker on the flag's provider (`--claude`/`--codex`), else the host's (`other`: see `## Host detection`). If the sole provider is unavailable, stop and report.
 - Otherwise, if the selected planner CLI is unavailable, the host plans. Note the fallback and reason in the preview. Workers use the remaining eligible providers.
 
 ## Routing and budget
 
-Check only eligible providers once in PLAN before the preview (for Parallel/Deep) and again before each wave. With two, run `lane.py budget`; with one, run `lane.py budget --only <provider>` (routes: `default` or `pause`). With none, pause and report. Log the route.
+On pi-subagents skip `lane.py budget` (it reads CLI usage, not Pi's): route `default`. Otherwise check only eligible providers once in PLAN before the preview (for Parallel/Deep) and again before each wave. With two, run `lane.py budget`; with one, run `lane.py budget --only <provider>` (routes: `default` or `pause`). With none, pause and report. Log the route.
 
 | route | next wave |
 |---|---|
@@ -128,7 +141,7 @@ Check only eligible providers once in PLAN before the preview (for Parallel/Deep
 
 Tasks on the [security surface](planning.md#steps) are always deep.
 
-- Build at deep on the run's primary provider: the selected provider for a single-provider run, otherwise the host's provider (on `other`, first available CLI at setup, claude preferred). If the primary drops before the build finishes, mark the task `Paused` and report it. Only the user may approve building at deep on a remaining eligible provider.
+- Build at deep on the run's primary provider: the selected provider for a single-provider run, otherwise the host's provider (`other`: see `## Host detection`, fixed at setup). If the primary drops before the build finishes, mark the task `Paused` and report it. Only the user may approve building at deep on a remaining eligible provider.
 - Pair the actual build provider with a different eligible provider for deep review (`## Security reviewer brief`).
 - Single-provider run: reviewer is the same provider, deep.
 - Outside single-provider mode, if no other provider is eligible or the reviewer is dropped, rate-limited or tight, mark that task `Paused` and report it. Only the user may approve a same-provider deep review.
@@ -148,5 +161,5 @@ Tasks on the [security surface](planning.md#steps) are always deep.
 
 ## No sub-agents
 
-- Host has no native sub-agents (or `other`): run all workers via CLI per `## Launching`.
-- Host has no native sub-agents and no eligible worker CLI: STOP and report "can't delegate". Never implement the tasks yourself.
+- Host has no native sub-agents (or `other`): on Pi use the pi-subagents or orchestrate-workers tools when present; otherwise run all workers via CLI per `## Launching`.
+- Host has no native sub-agents, no Pi worker tools and no eligible worker CLI: STOP and report "can't delegate". Never implement the tasks yourself.

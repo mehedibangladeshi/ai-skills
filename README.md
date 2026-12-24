@@ -1,6 +1,6 @@
 # ai-skills
 
-Optional Pi worker extension: see [pi/orchestrate-workers/README.md](pi/orchestrate-workers/README.md).
+Optional Pi workers: [pi/orchestrate-agents](pi/orchestrate-agents/README.md) with the pi-subagents extension (preferred; `lane.py own` and `lane.py cost` support it). [pi/orchestrate-workers](pi/orchestrate-workers/README.md) stays as the fallback.
 
 You ask an agent for a feature and it writes a plan, skips the questions, burns your best model on boilerplate and signs your commits with a trailer you never wanted. These are Claude Code Agent Skills that fix that, one habit at a time.
 
