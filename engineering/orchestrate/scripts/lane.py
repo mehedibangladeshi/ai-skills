@@ -9,9 +9,13 @@
   lane.py spawn <dir> <name> <shell-command>
   lane.py wait <dir> [seconds]
   lane.py status <dir>
+  lane.py own snapshot <repo> <file>
+  lane.py own check <repo> <file> <own>...
+  lane.py cost <artifact-dir> <runId>...
   lane.py --self-test
 """
-import json, os, re, shutil, subprocess, sys, tempfile, time
+import hashlib, json, os, re, shutil, stat, subprocess, sys, tempfile, time
+from decimal import Decimal
 from pathlib import Path
 
 HOME = Path.home()
@@ -236,6 +240,131 @@ def print_states(states):
         print(f"{name}: {state}")
 
 
+def git_records(repo, *args):
+    result = subprocess.run(["git", "--no-optional-locks", *args], cwd=repo,
+                            capture_output=True, check=True)
+    return iter(os.fsdecode(result.stdout).split("\0"))
+
+
+def worktree_hash(path, snapshot):
+    try:
+        if path.parent.resolve() != path.parent:
+            return None
+        mode = path.lstat().st_mode
+        if stat.S_ISLNK(mode):
+            return "link:" + hashlib.sha256(os.fsencode(os.readlink(path))).hexdigest()
+        if stat.S_ISREG(mode):
+            digest = hashlib.sha256()
+            with path.open("rb") as stream:
+                for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                    digest.update(chunk)
+            return f"{mode & stat.S_IXUSR}:{digest.hexdigest()}"
+        if stat.S_ISDIR(mode) and (path / ".git").exists():
+            nested = json.dumps(own_state(path, snapshot), sort_keys=True).encode()
+            return "git:" + hashlib.sha256(nested).hexdigest()
+        return str(stat.S_IFMT(mode))
+    except (FileNotFoundError, NotADirectoryError):
+        return None
+
+
+def own_state(repo, snapshot):
+    records = git_records(repo, "status", "--porcelain=v2", "--branch", "-z",
+                          "--untracked-files=all", "--ignore-submodules=none", "--renames")
+    head = None
+    paths = {}
+    for record in records:
+        if record.startswith("# branch.oid "):
+            head = record.split()[-1]
+        elif record[:2] in ("1 ", "2 ", "u "):
+            *index, path = record.split(" ", {"1": 8, "2": 9, "u": 10}[record[0]])
+            paths[path] = index
+            if record.startswith("2 "):
+                source = next(records)
+                if index[-1].startswith("R"):
+                    paths.setdefault(source, [])
+        elif record.startswith("? "):
+            paths.setdefault(record[2:].rstrip("/"), [])
+    if head is None:
+        raise ValueError("Git status did not report HEAD")
+    return {"head": head, "paths": {
+        path: [index, worktree_hash(repo / path, snapshot)]
+        for path, index in paths.items() if repo / path != snapshot
+    }}
+
+
+def own(action, repo, file, entries):
+    try:
+        repo = Path(repo).resolve()
+        if not (repo / ".git").exists():  # porcelain paths are root-relative
+            raise ValueError("<repo> must be the repository root")
+        file = Path(file)
+        snapshot = file.parent.resolve() / file.name
+        after = own_state(repo, snapshot)
+        if action == "snapshot":
+            snapshot.write_text(json.dumps(after))
+            return 0
+        before = json.loads(snapshot.read_text())
+        old, new = before["paths"], after["paths"]
+        changed = {path for path in old.keys() | new.keys() if old.get(path) != new.get(path)}
+        previous, current = before["head"], after["head"]
+        if previous != current:
+            heads = [head for head in (previous, current) if head != "(initial)"]
+            if any(not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", head) for head in heads):
+                raise ValueError("invalid snapshot HEAD")
+            # Include paths from intermediate commits even if the final tree restored them.
+            changed.update(git_records(repo, "log", "--format=", "--name-only", "--no-renames",
+                                       "--diff-merges=first-parent", "-z", "...".join(heads), "--"))
+        entries = [entry.rstrip("/") for entry in entries if entry.rstrip("/")]
+        outside = [path for path in sorted(changed) if path and repo / path != snapshot
+                   and not any(path == entry or path.startswith(entry + "/") for entry in entries)]
+    except (OSError, subprocess.CalledProcessError, ValueError, KeyError, TypeError, AttributeError) as error:
+        print(f"own: {error}", file=sys.stderr)
+        return 2
+    for path in outside:
+        print(f"OUTSIDE-OWN: {path}")
+    return int(bool(outside))
+
+
+def artifact_usage(path, run_id):
+    try:
+        metadata = json.loads(path.read_text(), parse_float=Decimal)
+        if not isinstance(metadata, dict):
+            return None, None
+        if "runId" in metadata and metadata["runId"] != run_id:
+            return None
+        usage = metadata.get("usage")
+        if isinstance(usage, dict):
+            tokens = [usage.get(key) for key in ("input", "output", "cacheRead", "cacheWrite")]
+            cost = usage.get("cost")
+            return (
+                sum(tokens) if all(type(n) is int and n >= 0 for n in tokens) else None,
+                cost if ((type(cost) is int and cost >= 0)
+                         or (isinstance(cost, Decimal) and cost.is_finite() and cost >= 0)) else None,
+            )
+    except (OSError, ValueError):
+        pass
+    return None, None
+
+
+def cost(directory, run_ids):
+    files = sorted(Path(directory).glob("*_meta.json"))
+    total_tokens = total_usd = 0
+    incomplete = False
+    for run_id in dict.fromkeys(run_ids):
+        usage = [artifact_usage(path, run_id) for path in files if path.name.startswith(run_id + "_")]
+        rows = [row for row in usage if row is not None] or [(None, None)]
+        tokens, usd = zip(*rows)
+        known_tokens = sum(n for n in tokens if n is not None)
+        known_usd = sum(n for n in usd if n is not None)
+        total_tokens += known_tokens
+        total_usd += known_usd
+        incomplete |= None in tokens or None in usd
+        print(f"{run_id}: tokens: {'unknown' if None in tokens else known_tokens}, "
+              f"USD: {'unknown' if None in usd else known_usd}")
+    label = "total (lower bound)" if incomplete else "total"
+    print(f"{label}: tokens: {total_tokens}, USD: {total_usd}")
+
+
 def self_test():
     from unittest.mock import patch
 
@@ -347,6 +476,72 @@ def self_test():
         cache.write_text('{"models": []}')
         assert model("codex", "deep", path=cache) == "-c model_reasoning_effort=high"
     with tempfile.TemporaryDirectory() as tmp:
+        d = Path(tmp).resolve()
+        snapshot = d / "snapshot.json"
+        (d / ".git").mkdir()
+        head = "a" * 40
+        branch = f"# branch.oid {head}\0"
+        dirty = f"1 .M N... 100644 100644 100644 {head} {head} dirty\0"
+        renamed = f"2 R. N... 100644 100644 100644 {head} {head} R100 new name\0old name\0"
+        (d / "dirty").write_text("before")
+        with patch.object(subprocess, "run") as git, patch("builtins.print") as output:
+            def check_own(action, records, rc, *paths):
+                git.return_value = subprocess.CompletedProcess([], 0, stdout=os.fsencode(records))
+                output.reset_mock()
+                args = ["own", action, str(d), str(snapshot)]
+                if action == "check":
+                    args.append("allowed/")
+                try:
+                    main(args)
+                except SystemExit as error:
+                    assert error.code == rc, error.code
+                else:
+                    raise AssertionError("own did not return an exit code")
+                assert [call.args[0] for call in output.call_args_list] == [
+                    f"OUTSIDE-OWN: {path}" for path in paths
+                ]
+
+            check_own("snapshot", branch + dirty, 0)
+            saved = branch + dirty + "? snapshot.json\0"
+            check_own("check", saved, 0)
+            (d / "stray").write_text("new")
+            check_own("check", saved + "? stray\0", 1, "stray")
+            (d / "dirty").write_text("after")
+            check_own("check", saved, 1, "dirty")
+            (d / "dirty").unlink()
+            deleted = f"1 .D N... 100644 100644 000000 {head} {head} dirty\0"
+            check_own("check", branch + deleted, 1, "dirty")
+            check_own("check", branch, 1, "dirty")
+            (d / "dirty").write_text("before")
+            (d / "new name").write_text("renamed")
+            check_own("check", saved + renamed, 1, "new name", "old name")
+            check_own("check", saved + "? allowed/file\0", 0)
+            next_head = "b" * 40
+            git.side_effect = [
+                subprocess.CompletedProcess([], 0, stdout=os.fsencode(saved.replace(branch, f"# branch.oid {next_head}\0"))),
+                subprocess.CompletedProcess([], 0, stdout=b"committed\0snapshot.json\0"),
+            ]
+            output.reset_mock()
+            assert own("check", d, snapshot, ["allowed"]) == 1
+            output.assert_called_once_with("OUTSIDE-OWN: committed")
+            assert git.call_args.args[0][-2:] == [f"{head}...{next_head}", "--"]
+            git.side_effect = subprocess.CalledProcessError(128, "git")
+            assert own("check", d, snapshot, ["allowed"]) == 2
+        usage = {"input": 3, "output": 2, "cacheRead": 4, "cacheWrite": 1, "cost": 0.01}
+        for index in range(2):
+            (d / f"run_worker_{index}_meta.json").write_text(json.dumps({"runId": "run", "usage": usage}))
+        (d / "partial_worker_meta.json").write_text(json.dumps(
+            {"runId": "partial", "usage": {key: value for key, value in usage.items() if key != "cost"}}
+        ))
+        with patch("builtins.print") as output:
+            main(["cost", str(d), "run", "missing", "partial"])
+            assert [call.args[0] for call in output.call_args_list] == [
+                "run: tokens: 20, USD: 0.02",
+                "missing: tokens: unknown, USD: unknown",
+                "partial: tokens: 10, USD: unknown",
+                "total (lower bound): tokens: 30, USD: 0.02",
+            ]
+    with tempfile.TemporaryDirectory() as tmp:
         d = Path(tmp) / "run"
         spawn(d, "ok", "exit 0")
         spawn(d, "bad", "exit 3")
@@ -391,6 +586,11 @@ def main(a):
         sys.exit(0 if finished else 3)
     elif len(a) == 2 and a[0] == "status":
         print_states(worker_states(a[1]))
+    elif ((len(a) == 4 and a[:2] == ["own", "snapshot"])
+          or (len(a) >= 5 and a[:2] == ["own", "check"])):
+        sys.exit(own(a[1], a[2], a[3], a[4:]))
+    elif len(a) >= 3 and a[0] == "cost":
+        cost(a[1], a[2:])
     elif (a[:1] == ["model"] and len(a) >= 3 and a[1] in PROVIDERS
           and a[2] in TIERS and a[3:] in ([], ["--visual"])):
         print(model(a[1], a[2], visual=len(a) == 4))
